@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 import hashlib, os, shutil, tempfile, urllib.request, zipfile
 
 NAME='bb-recomp-0.1.0-alpha.1-windows-x64'
@@ -10,7 +11,9 @@ def install(home,package):
     with tempfile.TemporaryDirectory(dir=home) as tmp:
         tmp=Path(tmp)
         local=package/(NAME+'.zip')
-        if local.is_file():
+        if getattr(sys,'frozen',False):
+            archive=Path(sys._MEIPASS)/'bb.zip'
+        elif local.is_file():
             archive=local
         else:
             archive=tmp/'download'
@@ -23,7 +26,8 @@ def install(home,package):
         folder=tmp/NAME
         if (folder/'user-data').exists() or (folder/'game-data.json').exists():
             raise ValueError('Unexpected profile')
-        shutil.copyfile(package/'rexgpu-xenos.dll',folder/'bin/rexgpu-xenos.dll')
+        plugin=(Path(sys._MEIPASS) if getattr(sys,'frozen',False) else package)/'rexgpu-xenos.dll'
+        shutil.copyfile(plugin,folder/'bin/rexgpu-xenos.dll')
         folder.rename(target)
         import importlib
         importlib.invalidate_caches()

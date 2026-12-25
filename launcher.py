@@ -6,6 +6,7 @@ import types
 from tkinter import filedialog
 import hashlib,shutil,tempfile,msvcrt,ctypes.wintypes
 from setup_runtime import NAME,install
+import disc
 package=Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
 root=Path(os.environ['LOCALAPPDATA'])/'BB-Arena'
 root.mkdir(parents=True,exist_ok=True)
@@ -190,7 +191,7 @@ def settings(app,prefs):
  check('skip','Пропустить логотипы и начальную заставку',False)
  row('pad','Устройство',pads)
  check('tips','Подсказки кнопок поверх игры',False)
- note('При первом запуске выбери папку с default.xex и media. Сохранения создаются на этом ПК.')
+ note('Выбери ISO или папку с default.xex и media.' if lang!='English' else 'Choose an ISO or a folder with default.xex and media.')
  page('Звук')
  row('voice','Озвучка',list(voices))
  row('audio','Очередь аудио',['5 · Короткая','4 · Минимальная','6 · Средняя','8 · Стандартная','12 · Увеличенная'])
@@ -274,10 +275,61 @@ def main():
   app.restart=True
   app.destroy()
  selector.bind('<<ComboboxSelected>>',switch)
- def browse():
-  path=filedialog.askdirectory(parent=app,title=tr('Выбери папку с default.xex и media'))
-  if path:items['folder'].set(path)
- ttk.Button(header,text=tr('Папка игры'),command=browse).pack(side='left',padx=16)
+ def msg(en,ru):return en if lang=='English' else ru
+ def browse(iso=False):
+  if iso:
+   path=filedialog.askopenfilename(parent=app,title=msg('Select Xbox 360 ISO','Выбери ISO Xbox 360'),filetypes=[('Xbox 360 ISO','*.iso')])
+  else:
+   path=filedialog.askdirectory(parent=app,title=tr('Выбери папку с default.xex и media'))
+  if path:
+   items['folder'].set(path)
+   saved.config(text=Path(path).name[:47])
+ ttk.Button(header,text='ISO…',command=lambda:browse(True),width=7).pack(side='left',padx=6)
+ ttk.Button(header,text=tr('Папка игры'),command=browse).pack(side='left')
+ def prepare(source):
+  state={'percent':-1}
+  def worker():
+   try:
+    if not bb.exists():install(root,package)
+    import game_files
+    if source.is_file():
+     state['percent']=0
+     path=disc.extract(source,root,game_files,lambda pct:state.update(percent=pct))
+    else:path=source
+    result=game_files.inspect(path)
+    if result!='ok':raise ValueError(result)
+    state['path']=path
+   except Exception as exc:state['error']=str(exc)
+  dialog=tk.Toplevel(app)
+  dialog.title('BB Recomp')
+  dialog.transient(app)
+  dialog.protocol('WM_DELETE_WINDOW',lambda:None)
+  status=ttk.Label(dialog,padding=18)
+  status.pack()
+  bar=ttk.Progressbar(dialog,length=320)
+  bar.pack(padx=18,pady=14)
+  dialog.grab_set()
+  thread=threading.Thread(target=worker)
+  thread.start()
+  def tick():
+   if not thread.is_alive():
+    dialog.destroy()
+    return
+   pct=state['percent']
+   status.config(text=msg('Preparing BB Recomp…','Подготовка BB Recomp…') if pct<0 else msg('Importing ISO','Распаковка ISO')+f'  {pct}%')
+   bar['value']=max(0,pct)
+   dialog.after(100,tick)
+  dialog.after(1,tick)
+  app.wait_window(dialog)
+  if 'error' in state:
+   errors={
+    'iso':msg('Invalid or unreadable Xbox 360 XDVDFS image.','Не удалось прочитать образ Xbox 360 XDVDFS.'),
+    'unsupported':msg('Unsupported default.xex revision. BB Recomp requires a matching Xbox 360 release.','Несовместимая версия default.xex. Нужна поддерживаемая редакция игры Xbox 360.'),
+    'missing':msg('Missing default.xex or media. Use ISO… to select an image directly.','Нет default.xex или media. Для выбора образа нажми ISO…'),
+    'space':msg('Insufficient free space on the system drive.','Недостаточно места на системном диске.'),
+    'cache':msg('Damaged ISO cache in BB-Arena/Images.','Повреждён кэш ISO в BB-Arena/Images.')}
+   messagebox.showerror('BB Recomp',errors.get(state['error'],state['error']))
+  return state.get('path')
  def save():
   data={k:v.get() for k,v in items.items()}
   config.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf8')
@@ -289,22 +341,20 @@ def main():
   global game
   if (s['fps']=='60' or (s['native'] and not s['full'])) and not (package/'effects/Scripts/python.exe').exists():
    messagebox.showinfo('Bakugan',tr('Для фильтров и 60 FPS запусти Install-Effects.cmd или выбери 30 FPS.'));return
-  if not s['folder'] or not Path(s['folder']).is_dir():
-   browse()
+  source=Path(s['folder'])
+  if not s['folder'] or not source.exists():
+   browse(True)
    s['folder']=items['folder'].get()
-   if not s['folder'] or not Path(s['folder']).is_dir():return
-  game=Path(s['folder']).resolve()
-  if not (game/'default.xex').is_file() or not (game/'media').is_dir():
-   messagebox.showerror('Bakugan',tr('Нужна совместимая копия игры. Проверь default.xex и папку media.'));return
-  if not bb.exists():
-   if not messagebox.askyesno('BB Recomp',tr('Установить BB Recomp из ZIP рядом с лаунчером или скачать с GitHub (32 МБ)?')):return
-   saved.config(text=tr('Установка BB Recomp…'));app.update_idletasks()
-   try:install(root,package)
-   except Exception as exc:
-    messagebox.showerror('BB Recomp',str(exc));return
-  import game_files
-  if game_files.inspect(game)!='ok':
-   messagebox.showerror('Bakugan',tr('Нужна совместимая копия игры. Проверь default.xex и папку media.'));return
+   if not s['folder'] or not Path(s['folder']).exists():return
+   source=Path(s['folder'])
+  if source.is_dir() and not (source/'default.xex').is_file():
+   images=list(source.glob('*.iso'))
+   if len(images)==1:
+    source=images[0]
+    items['folder'].set(str(source))
+    s['folder']=str(source)
+  game=prepare(source.resolve())
+  if not game:return
   i=pads.index(s['pad']);s['keys']=i==0
   config.write_text(json.dumps(s,ensure_ascii=False),encoding='utf8')
   app.withdraw()
@@ -369,6 +419,7 @@ def main():
     for p in (caption,keys,meter):u.ShowWindow(p[2],0)
    app.after(120,poll)
   poll()
+ tk.Label(app,text='BB Recomp · RealAmethyst & contributors     /     ReXGlue · Tom Clay & contributors',font=('Segoe UI',8),fg='#a0bed1',bg=bg).pack()
  saved=tk.Label(app,text=tr('Настройки применяются при следующем запуске.'),bg=bg,fg=accent)
  saved.pack()
  footer=tk.Frame(app,bg=bg);footer.pack(fill='x',padx=22,pady=6)
