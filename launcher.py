@@ -258,6 +258,9 @@ def main():
  ct.windll.shell32.SetCurrentProcessExplicitAppUserModelID('Bakugan.BattleBrawlers.PC')
  global lang
  app=tk.Tk();app.title('Bakugan   /   Battle Brawlers');app.resizable(False,False)
+ icon=str(Path(__file__).resolve().with_name('Bakugan.ico'))
+ app.iconbitmap(default=icon)
+ app.iconbitmap(icon)
  bg='#101b2c';accent='#69deea';app.configure(bg=bg)
  tk.Label(app,text='BAKUGAN     /     BATTLE BRAWLERS',font=('Segoe UI',16,'bold'),bg=bg,fg=accent).pack(anchor='w',padx=22,pady=(8,2))
  prefs=json.loads(config.read_text(encoding='utf8')) if config.exists() else {}
@@ -419,7 +422,11 @@ def main():
     for p in (caption,keys,meter):u.ShowWindow(p[2],0)
    app.after(120,poll)
   poll()
- tk.Label(app,text='BB Recomp · RealAmethyst & contributors     /     ReXGlue · Tom Clay & contributors',font=('Segoe UI',8),fg='#a0bed1',bg=bg).pack()
+ credits=tk.Frame(app,bg=bg)
+ credits.pack(pady=(4,0))
+ tk.Label(credits,text=msg('Project author','Автор проекта')+'  ·  realcool228',font=('Segoe UI',10,'bold'),fg=accent,bg=bg).pack()
+ tk.Label(credits,text=msg('PC port · BB Recomp by RealAmethyst & contributors','ПК-порт · BB Recomp — RealAmethyst и участники проекта'),font=('Segoe UI',9),fg='#c3d6e8',bg=bg).pack()
+ tk.Label(credits,text=msg('Recompiler · ReXGlue by Tom Clay & contributors','Рекомпилятор · ReXGlue — Tom Clay и участники проекта'),font=('Segoe UI',9),fg='#c3d6e8',bg=bg).pack()
  saved=tk.Label(app,text=tr('Настройки применяются при следующем запуске.'),bg=bg,fg=accent)
  saved.pack()
  footer=tk.Frame(app,bg=bg);footer.pack(fill='x',padx=22,pady=6)
