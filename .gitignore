@@ -1,0 +1,17 @@
+/*
+!/.gitignore
+!/README.md
+!/launcher.py
+!/strings.py
+!/frames.py
+!/render_filter.py
+!/setup_runtime.py
+!/Install-Effects.cmd
+!/rexgpu-xenos.dll
+!/bakugan-alpha.patch
+!/UPSTREAM-LICENSE
+!/licenses/
+!/screenshots/
+/screenshots/*
+!/screenshots/battle.png
+!/screenshots/tutorial.png
